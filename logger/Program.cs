@@ -63,6 +63,7 @@ internal static class Program
         Console.WriteLine($" 設定ファイル   : {configPath}");
         Console.WriteLine($" 監視フォルダ   : {config.StatsFolderPath}");
         Console.WriteLine($" リトライキー   : {config.RetryKey}");
+        Console.WriteLine($" サブ射撃キー   : {(string.IsNullOrWhiteSpace(config.SecondaryFireKey) ? "（なし）" : config.SecondaryFireKey)}");
         Console.WriteLine($" KovaaK's 起動中のみ記録: {(config.OnlyRecordWhenKovaaksRunning ? "有効" : "無効")}");
         Console.WriteLine($" 保存先         : {Path.Combine(configDir, "logs")}");
         Console.WriteLine(" 終了方法       : Ctrl + C");
@@ -105,6 +106,9 @@ internal sealed class AppConfig
     [JsonPropertyName("retryKey")]
     public string RetryKey { get; set; } = "R";
 
+    [JsonPropertyName("secondaryFireKey")]
+    public string SecondaryFireKey { get; set; } = "Space";
+
     [JsonPropertyName("onlyRecordWhenKovaaksRunning")]
     public bool OnlyRecordWhenKovaaksRunning { get; set; } = true;
 
@@ -123,6 +127,18 @@ internal sealed class AppConfig
             AllowTrailingCommas = true,
         };
         return JsonSerializer.Deserialize<AppConfig>(json, options) ?? new AppConfig();
+    }
+
+    /// <summary>サブ射撃キーの仮想キーコード。未設定（空文字）なら 0（無効）。</summary>
+    public ushort ResolveSecondaryVirtualKey()
+    {
+        var key = (SecondaryFireKey ?? "").Trim();
+        if (key.Length == 0) return 0;
+        if (key.Length == 1) return char.ToUpperInvariant(key[0]);
+        if (Enum.TryParse<Keys>(key, ignoreCase: true, out var parsed))
+            return (ushort)parsed;
+        Console.WriteLine($"[注意] サブ射撃キー \"{key}\" を解釈できませんでした。無効化します。");
+        return 0;
     }
 
     /// <summary>リトライキー文字列（"R" など）を仮想キーコードへ変換する。</summary>
@@ -299,6 +315,9 @@ internal sealed class LoggerForm : Form
     private readonly AppConfig _config;
     private readonly string _logsDir;
     private readonly ushort _retryVKey;
+    private readonly ushort _secondaryVKey;
+    private bool _leftHeld;
+    private bool _secondaryHeld;
 
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly DateTime _startedAtWall = DateTime.Now;
@@ -320,6 +339,7 @@ internal sealed class LoggerForm : Form
     {
         _config = config;
         _retryVKey = config.ResolveRetryVirtualKey();
+        _secondaryVKey = config.ResolveSecondaryVirtualKey();
         _logsDir = Path.Combine(configDir, "logs");
         Directory.CreateDirectory(_logsDir);
 
@@ -462,29 +482,59 @@ internal sealed class LoggerForm : Form
         }
     }
 
+    private void EnqueueSample(int dx, int dy, int btn)
+    {
+        long now = NowMs;
+        lock (_lock)
+        {
+            _buffer.Enqueue(new MouseSample(now, dx, dy, btn));
+            PruneBufferLocked(now);
+        }
+    }
+
     private void OnMouseInput(NativeMethods.RAWMOUSE mouse)
     {
         if (!IsRecordingActive) return;
 
-        int btn = 0;
-        if ((mouse.usButtonFlags & NativeMethods.RI_MOUSE_LEFT_BUTTON_DOWN) != 0) btn = 1;
-        else if ((mouse.usButtonFlags & NativeMethods.RI_MOUSE_LEFT_BUTTON_UP) != 0) btn = 2;
+        bool down = (mouse.usButtonFlags & NativeMethods.RI_MOUSE_LEFT_BUTTON_DOWN) != 0;
+        bool up = (mouse.usButtonFlags & NativeMethods.RI_MOUSE_LEFT_BUTTON_UP) != 0;
+        if (down) _leftHeld = true;
+        if (up) _leftHeld = false;
+
+        int btn;
+        if (down) btn = 1;                                        // 射撃開始
+        else if (up) btn = 2;                                     // 射撃終了
+        else if ((_leftHeld || _secondaryHeld) &&
+                 (mouse.lLastX != 0 || mouse.lLastY != 0)) btn = 3; // 射撃ホールド中の移動
+        else btn = 0;
 
         if (mouse.lLastX == 0 && mouse.lLastY == 0 && btn == 0) return;
-
-        long now = NowMs;
-        lock (_lock)
-        {
-            _buffer.Enqueue(new MouseSample(now, mouse.lLastX, mouse.lLastY, btn));
-            PruneBufferLocked(now);
-        }
+        EnqueueSample(mouse.lLastX, mouse.lLastY, btn);
     }
 
     private void OnKeyboardInput(NativeMethods.RAWKEYBOARD keyboard)
     {
         if (!IsRecordingActive) return;
+        bool isBreak = (keyboard.Flags & NativeMethods.RI_KEY_BREAK) != 0;
+
+        // サブ射撃キー（Space 等）: 押下を射撃開始(btn=1)、離上を射撃終了(btn=2)として記録する。
+        // キーリピートによる連続発火は _secondaryHeld で防ぐ。
+        if (_secondaryVKey != 0 && keyboard.VKey == _secondaryVKey)
+        {
+            if (isBreak)
+            {
+                if (_secondaryHeld) { _secondaryHeld = false; EnqueueSample(0, 0, 2); }
+            }
+            else if (!_secondaryHeld)
+            {
+                _secondaryHeld = true;
+                EnqueueSample(0, 0, 1);
+            }
+            return;
+        }
+
         // 押下のみ（離上 RI_KEY_BREAK は無視）。E0/E1 プレフィックス付きも VKey で判定する。
-        if ((keyboard.Flags & NativeMethods.RI_KEY_BREAK) != 0) return;
+        if (isBreak) return;
         if (keyboard.VKey != _retryVKey) return;
 
         long now = NowMs;

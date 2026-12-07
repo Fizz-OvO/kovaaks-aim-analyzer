@@ -1,39 +1,38 @@
 # KovaaK's Aim Analyzer
 
-KovaaK's のプレイ中のマウス生入力（Raw Input）を記録する Windows 用ロガーと、そのログをブラウザだけで分析できる Web ダッシュボードのセットです。
+KovaaK's プレイ中のマウス生入力（Raw Input）を裏で自動記録し、ブラウザ上で軌跡・速度・癖の自動診断・ラン比較・AIコーチングを行える非公式の自己分析ツールです（Windows 64bit 向け）。
 
-- **ロガー（C# / .NET 8）**: KovaaK's 起動中だけマウスの生入力を JSON ログに自動記録します。低レベルフックは使わず、Raw Input（WM_INPUT）のみで取得します。
-- **KovaaksAnalyzer（Web）**: ログ JSON をドラッグ＆ドロップするだけで、軌跡・速度・フリック・方向別の癖などを可視化し、ルールベースの自動コーチング診断を表示します。任意で自分の Gemini API キー（BYOK）を使った AI コーチ機能も使えます。
+- **Web版ダッシュボード（サンプルでお試し可能）:** https://Fizz-OvO.github.io/kovaaks-aim-analyzer/
+- **ロガーのダウンロード（ZIP）:** [Releases ページから最新版を取得](https://github.com/Fizz-OvO/kovaaks-aim-analyzer/releases/latest)
 
-## Web版ダッシュボード（インストール不要）
+---
 
-**https://fizz-ovo.github.io/kovaaks-aim-analyzer/**
+## 主な機能
 
-ブラウザで開いて、ロガーが出力した JSON ログをドラッグ＆ドロップするだけです。
-通常の解析はすべてブラウザ内で完結し、ログが外部に送信されることはありません（AIコーチ実行時のみ、要約した数値を Gemini API へ送信します。生ログは送信しません）。
+- **自動ロガー（Windows / 単体 `.exe`）**
+  - KovaaK's 起動中のみ OS 標準の Raw Input をパッシブ記録（.NET ランタイムの別途インストール不要）
+  - リトライキー検知による完走ランの自動切り出し、左クリック＋サブ射撃キー（Space 等）対応
+- **Web分析ダッシュボード（ブラウザ完結）**
+  - マウス軌跡・ヒートマップ・速度推移・射撃タイムライン・16方向分布・複数ラン比較
+  - クリック型 / スイッチ型 / トラッキング型の自動判別とルールベース自動コーチング診断
+  - **AIコーチ（任意・BYOK方式）:** ご自身の Gemini API キーを設定すると、集計済みの要約数値のみを送信して AI アドバイスを生成可能（利用可能なモデルを自動取得）
 
-## ロガーの使い方（Windows）
+---
 
-1. [Releases](https://github.com/Fizz-OvO/kovaaks-aim-analyzer/releases) から最新の `KovaaksLogger-vX.Y.Z-win-x64.zip` をダウンロードして解凍します。
-2. `KovaaksLogger.exe` をダブルクリックして起動します（.NET のインストールは不要な単体 exe です）。
-3. KovaaK's をプレイすると、`logs/` フォルダに JSON ログが自動で記録されます。
-4. ログを上の Web ダッシュボードにドラッグ＆ドロップして分析します。
+## 使い方
 
-設定は `config.json` で変更できます（リトライキー、記録対象の条件、stats フォルダのパス）。
+1. [Releases](https://github.com/Fizz-OvO/kovaaks-aim-analyzer/releases/latest) から最新版のロガー ZIP（`KovaaksLogger_v1.0.0.zip` 等）をダウンロードして展開します。
+2. 必要に応じて `config.json` をメモ帳で編集します（KovaaK's を Cドライブ以外に入れている場合の `statsFolderPath`、リトライキー `retryKey`、サブ射撃キー `secondaryFireKey` など）。
+3. `KovaaksLogger.exe` を右クリック → **「管理者として実行」** で起動したまま KovaaK's をプレイします。
+   - 完走するたびに同じフォルダ内の `logs/` フォルダへ `.json` が自動保存されます。
+4. [Web版ダッシュボード](https://Fizz-OvO.github.io/kovaaks-aim-analyzer/)（または ZIP 同梱の `analyzer/index.html`）を開き、`logs/` 内の `.json` ファイルをドラッグ＆ドロップします（複数同時 OK）。
+5. 終了するときはロガーの黒い画面で `Ctrl + C` または「×」で閉じます。
 
-### ソースからビルドする場合
+---
 
-- 開発・実行: `logger/start.bat`（.NET 8 SDK が必要です）
-- 配布用単体 exe: `logger/build_release.bat`（`logger/release/` に自己完結 exe を出力します）
+## 注意事項・免責
 
-## プライバシー
-
-- ロガーはあなたの PC 内にだけログを保存します。外部送信は一切しません。
-- ダッシュボードの通常解析はブラウザ内だけで完結します。
-- AIコーチ機能は任意です。使う場合も、送信されるのは要約した数値のみで、生の入力ログは送信されません。APIキーはブラウザの localStorage にのみ保存されます。
-
-## ライセンス
-
-MIT License（[LICENSE](LICENSE) 参照）。
-
-※ 本ツールは非公式のファンメイドツールであり、KovaaK's / The Meta / Riot Games とは無関係です。
+- **アンチチートへの配慮:** 本ロガーは OS 標準の Raw Input をパッシブ取得する仕組みでゲームメモリの読み書き等は行いませんが、**VALORANT（Vanguard）や FACEIT などの競技FPSを起動する前には必ずロガーを終了してください**。
+- **Windows の警告画面（SmartScreen）について:** 個人ビルドの未署名 `.exe` のため、初回起動時に「Windows によって PC が保護されました」と表示されることがあります。本リポジトリの `logger/` に全ソースコードを公開しています。内容に納得のうえで実行する場合は「詳細情報」→「実行」を選択してください。
+- **プライバシーと API キー:** 通常の解析はすべてブラウザ内のみで完結します。AIコーチ機能を使う場合、入力した Gemini API キーはお使いのブラウザの `localStorage` にのみ保存され、分析時は集計済みの要約数値のみが Google の Gemini API へ送信されます（生のマウスログは送信しません）。
+- 本ツールは KovaaK's 公式とは無関係の非公式ツールです。利用は自己責任でお願いします。

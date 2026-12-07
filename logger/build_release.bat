@@ -1,29 +1,20 @@
 @echo off
 chcp 65001 > nul
 cd /d "%~dp0"
-title KovaaK's Raw Input Logger - Release Build
 
 echo ============================================================
-echo  配布用 単体 .exe をビルドします
-echo  出力先: %~dp0release\
+echo  Building standalone release exe (win-x64)...
 echo ============================================================
-echo.
 
-dotnet publish "%~dp0KovaaksLogger.csproj" -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o "%~dp0release"
+dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false -o release
 
-if %ERRORLEVEL% neq 0 (
-    echo.
-    echo [エラー] ビルドに失敗しました。上のメッセージを確認してください。
+if %errorlevel% neq 0 (
+    echo [ERROR] Build failed.
     pause
-    exit /b 1
+    exit /b %errorlevel%
 )
 
-copy /Y "%~dp0config.json" "%~dp0release\config.json" > nul
-
+copy /Y config.json release\config.json > nul
 echo.
-echo ============================================================
-echo  完了しました: release\KovaaksLogger.exe
-echo  配るときは release フォルダごと渡してください。
-echo  (受け取った人は KovaaksLogger.exe をダブルクリックするだけです)
-echo ============================================================
+echo Done! Check the "release" folder.
 pause

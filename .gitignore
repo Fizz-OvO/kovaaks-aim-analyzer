@@ -1,14 +1,8 @@
-# Build output
-[Bb]in/
-[Oo]bj/
-[Ll]og/
-release/
-
-# Personal play logs (never commit)
-logs/
-*.log
-
-# Local tooling / secrets
-.env
+# Play logs and build outputs
+**/logs/
+**/bin/
+**/obj/
+**/release/
+*.zip
 *.user
 .vs/
