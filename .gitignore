@@ -1,0 +1,14 @@
+# Build output
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+release/
+
+# Personal play logs (never commit)
+logs/
+*.log
+
+# Local tooling / secrets
+.env
+*.user
+.vs/

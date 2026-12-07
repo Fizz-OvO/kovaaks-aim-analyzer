@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AssemblyName>KovaaksLogger</AssemblyName>
+    <RootNamespace>KovaaksLogger</RootNamespace>
+    <!-- 配布用ビルド（build_release.bat）で上書きされるが、通常実行でも単体寄りにしておく -->
+    <PlatformTarget>x64</PlatformTarget>
+  </PropertyGroup>
+
+  <!-- 外部 NuGet パッケージは一切使わない（標準ライブラリ + Win32 P/Invoke のみ） -->
+
+</Project>

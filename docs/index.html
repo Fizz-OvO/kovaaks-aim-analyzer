@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KovaaK's エイム分析ダッシュボード</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark">K</div>
+    <div>
+      <h1>KovaaK's エイム分析ダッシュボード</h1>
+      <p>Raw Input ログをローカルだけで自己分析・比較 ― サーバー通信なし</p>
+    </div>
+  </div>
+  <div class="top-actions">
+    <button id="demoBtn" class="btn ghost" type="button">サンプルで試す</button>
+    <button id="exportBtn" class="btn ghost" type="button" disabled>比較表をCSVで保存</button>
+    <button id="clearBtn" class="btn danger" type="button" disabled>すべて削除</button>
+  </div>
+</header>
+
+<main class="layout">
+  <aside class="sidebar">
+    <section id="dropZone" class="drop-zone" tabindex="0" role="button"
+             aria-label="JSONファイルをドロップ、またはクリックして選択">
+      <div class="drop-icon">⇪</div>
+      <p class="drop-main">JSONログをここにドラッグ＆ドロップ</p>
+      <p class="drop-sub">複数ファイル同時OK / クリックでファイル選択</p>
+      <input id="fileInput" type="file" accept=".json,application/json" multiple hidden>
+    </section>
+    <p id="loadMessage" class="load-message" aria-live="polite"></p>
+
+    <section class="panel">
+      <h2>読み込み済みラン <span id="runCount" class="badge">0</span></h2>
+      <div id="runList" class="run-list">
+        <p class="empty">まだログが読み込まれていません。</p>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>表示設定</h2>
+      <label class="field">
+        <span>速度グラフの平滑化（移動平均） <b id="smoothVal">5</b> 点</span>
+        <input id="smoothRange" type="range" min="1" max="31" step="2" value="5">
+      </label>
+      <label class="field">
+        <span>重ね合わせグラフの指標</span>
+        <select id="overlayMetric">
+          <option value="speed" selected>速度（counts / 秒）</option>
+          <option value="cumdist">累積移動距離（counts）</option>
+          <option value="dx">dx（横移動 / 100ms）</option>
+          <option value="dy">dy（縦移動 / 100ms）</option>
+        </select>
+      </label>
+      <p class="hint">チェックを付けたランがグラフに重ね表示されます。ラン名をクリックすると詳細が切り替わります。</p>
+    </section>
+
+    <section class="panel legend">
+      <h2>btn の見方</h2>
+      <ul>
+        <li><span class="dot btn0"></span>0 ― 移動のみ</li>
+        <li><span class="dot btn1"></span>1 ― 射撃開始</li>
+        <li><span class="dot btn2"></span>2 ― 射撃終了</li>
+        <li><span class="dot btn3"></span>3 ― 射撃ホールド中の移動（左クリック / Space等）</li>
+      </ul>
+    </section>
+  </aside>
+
+  <div class="content">
+    <section id="emptyState" class="empty-state">
+      <h2>ログを入れると、ここに分析結果が出ます</h2>
+      <p>軌跡・速度・ジッター（微振動）・方向転換・射撃ホールド時間・移動の偏りまで自動で計算します。<br>
+         2つ以上入れると、ラン同士の比較表と重ね合わせグラフで「いつもと何が違うか」が見えます。</p>
+    </section>
+
+    <div id="dashboard" hidden>
+      <!-- 詳細ラン：サマリーカード -->
+      <section class="panel">
+        <div class="panel-head">
+          <h2 id="detailTitle">ラン詳細</h2>
+          <span id="detailBadge" class="scenario-badge" hidden></span>
+          <span id="detailMeta" class="meta"></span>
+        </div>
+        <div id="statCards" class="stat-cards"></div>
+      </section>
+
+      <!-- 自動コーチング診断（ルールベース / ブラウザ内計算のみ） -->
+      <section class="panel" id="coachPanel">
+        <div class="panel-head">
+          <h2>自動コーチング診断</h2>
+          <button id="copyCarteBtn" class="btn ghost" type="button">AI相談用カルテをコピー</button>
+        </div>
+        <div id="coachCompare" class="coach-compare" hidden></div>
+        <div class="coach-grid">
+          <div class="coach-box good">
+            <h3>良かった点</h3>
+            <ul id="coachGoods"></ul>
+          </div>
+          <div class="coach-box warn">
+            <h3>改善ヒント・癖の指摘</h3>
+            <ul id="coachIssues"></ul>
+          </div>
+        </div>
+        <div id="coachTheme" class="coach-theme"></div>
+      </section>
+
+      <!-- AIコーチ（Gemini API・BYOK / キーは localStorage のみ） -->
+      <section class="panel" id="aiPanel">
+        <div class="panel-head">
+          <h2>AIコーチ（Gemini API・BYOK）</h2>
+          <span class="meta">送信するのは要約カルテ（数値のみ）だけ。生ログは送信しません</span>
+        </div>
+        <details class="ai-settings" id="aiSettingsBox">
+          <summary>API設定（クリックで開閉）</summary>
+          <div class="ai-settings-body">
+            <label class="field">
+              <span>Gemini APIキー</span>
+              <span class="ai-key-row">
+                <input id="aiApiKey" type="password" placeholder="Google AI Studioで取得したAPIキー" autocomplete="off" spellcheck="false">
+                <button id="aiKeyToggle" class="btn ghost" type="button">表示</button>
+              </span>
+            </label>
+            <label class="field">
+              <span>モデル</span>
+              <span class="ai-model-row">
+                <select id="aiModel">
+                  <option value="gemini-3.5-flash-lite" selected>gemini-3.5-flash-lite</option>
+                  <option value="custom">カスタム入力</option>
+                </select>
+                <button id="aiFetchModelsBtn" class="btn ghost" type="button">使えるモデルを取得</button>
+              </span>
+              <span id="aiModelStatus" class="ai-model-status">APIキーを保存すると利用可能なモデル一覧を自動取得します</span>
+            </label>
+            <label class="field" id="aiModelCustomWrap" hidden>
+              <span>モデル名（カスタム）</span>
+              <input id="aiModelCustom" type="text" placeholder="例: gemini-2.5-pro" autocomplete="off" spellcheck="false">
+            </label>
+            <div class="ai-settings-actions">
+              <button id="aiSaveBtn" class="btn" type="button">設定を保存</button>
+              <button id="aiDeleteBtn" class="btn danger" type="button">キーを削除</button>
+            </div>
+            <p class="hint">APIキーの保存先はこのブラウザの localStorage のみです。ファイルや外部サーバーへ保存されることはありません。</p>
+          </div>
+        </details>
+        <p id="aiGuide" class="hint"></p>
+        <label class="field">
+          <span>一言メモ（任意）</span>
+          <input id="aiMemo" type="text" placeholder="例：感度を変えた直後／手首が重い／厳しめに分析して" autocomplete="off">
+        </label>
+        <button id="aiRunBtn" class="btn ai-run" type="button" disabled>AIコーチに分析させる</button>
+        <div id="aiError" class="ai-error" hidden></div>
+        <div id="aiResult" class="ai-result" hidden></div>
+      </section>
+
+      <!-- 詳細ラン：グラフ群 -->
+      <section class="grid-2">
+        <div class="panel">
+          <div class="panel-head"><h2>マウス軌跡</h2><span class="meta">累積 dx / dy ・ ●=射撃開始 ▲=射撃終了</span></div>
+          <canvas id="trajectoryCanvas" class="chart" height="340"></canvas>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2>移動ヒートマップ</h2><span class="meta">滞在・通過が多い場所ほど明るい</span></div>
+          <canvas id="heatmapCanvas" class="chart" height="340"></canvas>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2>速度の推移（詳細ラン）</h2><span class="meta">counts / 秒</span></div>
+          <canvas id="speedCanvas" class="chart" height="240"></canvas>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2>射撃タイムライン</h2><span class="meta">横軸=時間 / バー=射撃ホールド中</span></div>
+          <canvas id="clickCanvas" class="chart" height="240"></canvas>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2>移動方向の分布</h2><span class="meta">16方向ヒストグラム（外側ほど多い）</span></div>
+          <canvas id="angleCanvas" class="chart" height="280"></canvas>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2>dx / dy の推移（詳細ラン）</h2><span class="meta">100msごとの合計</span></div>
+          <canvas id="dxdyCanvas" class="chart" height="280"></canvas>
+        </div>
+      </section>
+
+      <!-- 詳細ラン：指標テーブル -->
+      <section class="panel">
+        <div class="panel-head"><h2>詳細指標</h2><span class="meta">定義つき</span></div>
+        <div class="table-wrap"><table id="detailTable" class="table"></table></div>
+      </section>
+
+      <!-- 比較 -->
+      <section class="panel" id="comparePanel">
+        <div class="panel-head"><h2>ラン比較</h2><span class="meta">最良の値をハイライト</span></div>
+        <div class="table-wrap"><table id="compareTable" class="table compare"></table></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><h2>重ね合わせ（チェックしたラン）</h2><span id="overlayMeta" class="meta"></span></div>
+        <canvas id="overlayCanvas" class="chart" height="300"></canvas>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><h2>軌跡の重ね合わせ</h2><span class="meta">開始点を原点にそろえて比較</span></div>
+        <canvas id="overlayTrajectoryCanvas" class="chart" height="320"></canvas>
+      </section>
+    </div>
+  </div>
+</main>
+
+<footer class="footer">通常の解析はブラウザ内だけで完結します（AIコーチ実行時のみ、要約数値をGemini APIへ送信します）。</footer>
+<div id="toast" class="toast" hidden>コピーしました</div>
+<script src="app.js"></script>
+</body>
+</html>
